@@ -1,0 +1,17 @@
+---
+description: Hard rule — 80-equals separator before every function and class
+alwaysApply: true
+---
+
+# Function and class separators
+
+This is a hard rule for every programming language in this project.
+
+Before every function and every class definition, put one separator comment that contains exactly 80 `=` characters and nothing else.
+
+- `//` languages (C, C++, Java, JavaScript, TypeScript): `//` followed by 80 `=`
+- `#` languages (shell, Python, CMake, Ruby): `#` followed by 80 `=`
+
+Keep a definition's own comment between the separator and the code. Put the separator before function declarations and definitions, including methods inside a class, constructors, and destructors. Put it before `class` and `struct` definitions.
+
+Do not put it before forward declarations, lambdas, function calls, or control statements. Do not put it inside a function body.

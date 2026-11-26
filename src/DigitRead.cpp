@@ -21,6 +21,11 @@ struct Ink {
 };
 
 //================================================================================
+// Graph of one glyph. The brightest fifth is the cut for a clean white stroke.
+// Glare dims one side of the same stroke, so that fifth can land in the middle
+// of the hump. Walk a short way down and stop where the counts fall off a
+// cliff. A double exposure is a long slope with no cliff, and its cut stays
+// at the fifth so the ghost is left out.
 int pickThreshold(const QImage& glyph) {
     int hist[256] = {};
     const int area = std::max(1, glyph.width() * glyph.height());
@@ -31,16 +36,76 @@ int pickThreshold(const QImage& glyph) {
         }
     }
     int seen = 0;
+    int brightCut = 90;
     for (int level = 255; level >= 0; --level) {
         seen += hist[level];
         if (seen >= area / 5 || level <= 90) {
-            return std::max(90, level);
+            brightCut = std::max(90, level);
+            break;
         }
     }
-    return 90;
+    int peak = 0;
+    for (int level = 160; level <= 255; ++level) {
+        peak = std::max(peak, hist[level]);
+    }
+    const int quiet = std::max(8, peak / 10);
+    const auto median = [&](int low, int high) {
+        int bins[8];
+        int count = 0;
+        low = std::max(0, low);
+        high = std::min(255, high);
+        for (int bin = low; bin <= high; ++bin) {
+            bins[count++] = hist[bin];
+        }
+        if (count == 0) {
+            return 0;
+        }
+        std::sort(bins, bins + count);
+        return bins[count / 2];
+    };
+    const int floor = std::max(96, brightCut - 24);
+    for (int level = brightCut; level > floor; --level) {
+        const int above = median(level, level + 5);
+        const int below = median(level - 6, level - 1);
+        if (below < quiet && below * 3 < above && above >= quiet) {
+            return level;
+        }
+    }
+    // A big photographed glyph is a flat grainy plateau wider than that, and
+    // the fifth lands in its middle, so a dim patch of the stroke is left out.
+    // Go on to the cliff below the plateau, but only when the counts are a
+    // single hump all the way down. A second hump is a blurred gap or a ghost.
+    const int deepFloor = std::max(96, brightCut - 40);
+    for (int level = floor; level > deepFloor; --level) {
+        const int above = median(level, level + 5);
+        const int below = median(level - 6, level - 1);
+        if (below < quiet && below * 3 < above && above >= quiet) {
+            int groups[12];
+            int count = 0;
+            for (int top = brightCut; top - 3 >= level && count < 12; top -= 4) {
+                groups[count++] = hist[top] + hist[top - 1] + hist[top - 2] + hist[top - 3];
+            }
+            int highest = 0;
+            for (int index = 1; index < count; ++index) {
+                if (groups[index] > groups[highest]) {
+                    highest = index;
+                }
+            }
+            // The hump has to die away on its own, with no second rise.
+            for (int index = highest; index + 1 < count; ++index) {
+                if (groups[index + 1] * 10 > groups[index] * 11 + 8) {
+                    return brightCut;
+                }
+            }
+            return level;
+        }
+    }
+    return brightCut;
 }
 
 //================================================================================
+// The classifier sees this black-and-white grid, not the gray photo. A cell is
+// ink when any source pixel in it is at or above the glyph's own cut.
 Ink pool(const QImage& glyph, int threshold) {
     Ink ink;
     if (glyph.width() < 1 || glyph.height() < 1) {
@@ -211,6 +276,18 @@ int classify(const Ink& ink, double aspect) {
     sideInk(ink, 0.38, 0.68, &midLeft, &midRight);
     sideInk(ink, 0.72, 0.96, &botLeft, &botRight);
 
+    const bool stem = mid <= 0.42 && low <= 0.42;
+    const bool rightUpper = upRight >= upLeft + 0.05;
+    const bool leftUpper = upLeft >= upRight + 0.05;
+    const bool rightMid = midRight >= midLeft + 0.06;
+    const double widest = std::max({top, up, mid, low, bot});
+    // A photographed 2 is thicker than a printed one. Its top curve closes a
+    // pocket, and glare on one side widens the middle. The base still sits on
+    // the left, which a 9 does not do.
+    const bool fullBase = bot >= 0.85 && botLeft + 0.02 >= botRight;
+    const bool thickTwo = bot >= 0.70 && mid <= 0.50 && low <= 0.60 && top >= 0.55 && (rightUpper || rightMid) &&
+                          botLeft + 0.02 >= botRight && (mid <= 0.36 || botLeft >= botRight + 0.15 || fullBase);
+
     if (holes.size() >= 2) {
         int upper = 0;
         int lower = 0;
@@ -237,6 +314,9 @@ int classify(const Ink& ink, double aspect) {
     }
     if (holes.size() == 1) {
         const double center = holes[0];
+        if (thickTwo && center <= 0.55) {
+            return 2;
+        }
         if (center >= 0.58) {
             return 6;
         }
@@ -252,11 +332,6 @@ int classify(const Ink& ink, double aspect) {
         return -1;
     }
 
-    const bool stem = mid <= 0.42 && low <= 0.42;
-    const bool rightUpper = upRight >= upLeft + 0.05;
-    const bool leftUpper = upLeft >= upRight + 0.05;
-    const bool rightMid = midRight >= midLeft + 0.06;
-    const double widest = std::max({top, up, mid, low, bot});
     if (top >= 0.72 && up <= 0.50 && mid <= 0.50 && low <= 0.50 && bot <= 0.48) {
         return 7;
     }
@@ -274,8 +349,8 @@ int classify(const Ink& ink, double aspect) {
         ((top <= 0.70 && bot >= 0.68 && up <= 0.70) || widest <= 0.55)) {
         return 1;
     }
-    if (bot >= 0.70 && mid <= 0.36 && low <= 0.55 && top >= 0.58 && (rightUpper || rightMid) &&
-        botLeft + 0.02 >= botRight) {
+    if (thickTwo || (bot >= 0.70 && mid <= 0.36 && low <= 0.55 && top >= 0.58 && (rightUpper || rightMid) &&
+                     botLeft + 0.02 >= botRight)) {
         return 2;
     }
     if (top >= 0.62 && bot >= 0.62 && (rightUpper || rightMid) && botRight + 0.04 >= botLeft &&
@@ -305,7 +380,7 @@ int centerX(const QRect& rect) {
 //================================================================================
 // Ink that touches is one mark. A gap of any width splits marks, so a digit
 // that is 20 pixels tall and one that is 200 are found the same way.
-std::vector<Blob> blobsIn(const QImage& gray, const QRect& area) {
+std::vector<Blob> blobsIn(const QImage& gray, const QRect& area, int ink) {
     std::vector<Blob> blobs;
     const QRect bounds = clip(gray, area);
     if (bounds.width() < 2 || bounds.height() < 2) {
@@ -319,7 +394,7 @@ std::vector<Blob> blobsIn(const QImage& gray, const QRect& area) {
         const uchar* row = gray.constScanLine(bounds.top() + y);
         for (int x = 0; x < width; ++x) {
             const size_t start = static_cast<size_t>(y * width + x);
-            if (seen[start] != 0 || row[bounds.left() + x] < kInk) {
+            if (seen[start] != 0 || row[bounds.left() + x] < ink) {
                 continue;
             }
             seen[start] = 1;
@@ -349,7 +424,7 @@ std::vector<Blob> blobsIn(const QImage& gray, const QRect& area) {
                     if (seen[at] != 0) {
                         continue;
                     }
-                    if (gray.constScanLine(bounds.top() + ny)[bounds.left() + nx] < kInk) {
+                    if (gray.constScanLine(bounds.top() + ny)[bounds.left() + nx] < ink) {
                         continue;
                     }
                     seen[at] = 1;
@@ -472,6 +547,83 @@ bool parseTimeLine(const QImage& gray, const std::vector<Blob>& line, PaintedClo
 }
 
 //================================================================================
+int peakIn(const QImage& gray, const QRect& rect) {
+    int peak = 0;
+    for (int y = rect.top(); y <= rect.bottom(); ++y) {
+        const uchar* row = gray.constScanLine(y);
+        for (int x = rect.left(); x <= rect.right(); ++x) {
+            peak = std::max(peak, static_cast<int>(row[x]));
+        }
+    }
+    return peak;
+}
+
+//================================================================================
+bool digitShaped(const Blob& blob, int lineHeight) {
+    if (lineHeight < 2 || blob.rect.height() * 10 < lineHeight * 7) {
+        return false;
+    }
+    const double aspect = static_cast<double>(blob.rect.width()) / std::max(1, blob.rect.height());
+    return aspect >= 0.18 && aspect <= 1.05;
+}
+
+//================================================================================
+bool colonShaped(const Blob& blob, int lineHeight) {
+    if (blob.rect.height() * 2 > lineHeight) {
+        return false;
+    }
+    const double aspect = static_cast<double>(blob.rect.width()) / std::max(1, blob.rect.height());
+    const int box = blob.rect.width() * std::max(1, blob.rect.height());
+    return aspect <= 1.4 && blob.area * 5 >= box;
+}
+
+//================================================================================
+// Glare joins neighbouring digits into one wide mark. A higher cut on that
+// mark alone drops the wash and leaves the strokes and the colon dots.
+void splitGlareJoined(const QImage& gray, std::vector<Blob>* blobs) {
+    std::vector<Blob> kept;
+    for (const Blob& blob : *blobs) {
+        const int height = blob.rect.height();
+        if (height < 8 || blob.rect.width() * 20 <= height * 21) {
+            kept.push_back(blob);
+            continue;
+        }
+        const int peak = peakIn(gray, blob.rect);
+        const int step = std::max(1, peak / 32);
+        bool replaced = false;
+        for (int ink = std::max(kInk + 1, peak * 3 / 4); ink <= peak && replaced == false; ink += step) {
+            const std::vector<Blob> parts = blobsIn(gray, blob.rect, ink);
+            int tallDigits = 0;
+            int tallWide = 0;
+            for (const Blob& part : parts) {
+                if (part.rect.height() * 10 < height * 7) {
+                    continue;
+                }
+                const double aspect = static_cast<double>(part.rect.width()) / std::max(1, part.rect.height());
+                if (aspect > 1.05) {
+                    ++tallWide;
+                } else if (aspect >= 0.18) {
+                    ++tallDigits;
+                }
+            }
+            if (tallDigits < 1 || tallWide > 0) {
+                continue;
+            }
+            for (const Blob& part : parts) {
+                if (digitShaped(part, height) || colonShaped(part, height)) {
+                    kept.push_back(part);
+                }
+            }
+            replaced = true;
+        }
+        if (replaced == false) {
+            kept.push_back(blob);
+        }
+    }
+    *blobs = std::move(kept);
+}
+
+//================================================================================
 bool readTime(const QImage& gray, const QRect& block, PaintedClock* clock) {
     // The hours line can sit anywhere above the block. A band two blocks tall
     // misses it on a tall screen, and then a second rollover cannot be checked.
@@ -484,7 +636,8 @@ bool readTime(const QImage& gray, const QRect& block, PaintedClock* clock) {
     if (limited.bottom() >= block.top()) {
         limited.setBottom(block.top() - 1);
     }
-    std::vector<Blob> blobs = blobsIn(gray, limited);
+    std::vector<Blob> blobs = blobsIn(gray, limited, kInk);
+    splitGlareJoined(gray, &blobs);
     dropSparse(&blobs);
     std::sort(blobs.begin(), blobs.end(), [](const Blob& left, const Blob& right) {
         return left.rect.top() < right.rect.top();
@@ -539,7 +692,7 @@ bool readMillis(const QImage& gray, const QRect& block, PaintedClock* clock) {
             clip(gray, QRect(block.left() - block.width() * 3, block.top(), block.width() * 3 - inset, block.height())),
     };
     for (const QRect& side : sides) {
-        std::vector<Blob> blobs = blobsIn(gray, side);
+        std::vector<Blob> blobs = blobsIn(gray, side, kInk);
         dropSparse(&blobs);
         int maxHeight = 0;
         for (const Blob& mark : blobs) {

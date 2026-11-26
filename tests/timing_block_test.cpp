@@ -1,3 +1,4 @@
+#include "DigitRead.h"
 #include "TimingBlock.h"
 #include "TimingCode.h"
 
@@ -317,4 +318,65 @@ TEST(TimingBlock, UsesThePaintedSecondsWhenTheMillisecondsRollOver) {
     EXPECT_EQ(reading.milliseconds, 3000);
     EXPECT_EQ(latencyLabel(reading),
               QStringLiteral("3000 ms behind\n14:12:57.000 other · 14:13:00.000 this"));
+}
+
+//================================================================================
+// A lamp on the laptop glass joins the 1 and the 5 of 14:41:52, and the tilted
+// frame is read a few pixels apart as two different codes. Both used to be
+// discarded. The other screen is 14:41:52.453 and this clock is 14:41:52.643.
+TEST(TimingBlock, ReadsTheTimeWhenGlareJoinsADigit) {
+    const QImage photo(QString(NTPCLOCK_FIXTURE_DIR) + QStringLiteral("/glare-144152453.png"));
+    ASSERT_FALSE(photo.isNull());
+    const QDateTime clock(QDate(2026, 11, 20), QTime(14, 41, 52, 643), QTimeZone::systemTimeZone());
+    const LatencyReading reading = measureLatency(photo, 643, clock.toMSecsSinceEpoch());
+    ASSERT_TRUE(reading.ok);
+    EXPECT_EQ(reading.milliseconds, 190);
+    EXPECT_EQ(latencyLabel(reading),
+              QStringLiteral("190 ms behind\n14:41:52.453 other · 14:41:52.643 this"));
+}
+
+//================================================================================
+// The same screen a minute later. The block was kept as 250, so the line said
+// 708 ms behind. The painted time is 15:12:12.795 against this clock at
+// 15:12:12.958, which is 163 ms behind.
+TEST(TimingBlock, ReadsThePaintedMillisecondsWhenTheBlockShifts) {
+    const QImage photo(QString(NTPCLOCK_FIXTURE_DIR) + QStringLiteral("/glare-151212795.png"));
+    ASSERT_FALSE(photo.isNull());
+    const QDateTime clock(QDate(2026, 11, 20), QTime(15, 12, 12, 958), QTimeZone::systemTimeZone());
+    const LatencyReading reading = measureLatency(photo, 958, clock.toMSecsSinceEpoch());
+    ASSERT_TRUE(reading.ok);
+    EXPECT_EQ(reading.milliseconds, 163);
+    EXPECT_EQ(latencyLabel(reading),
+              QStringLiteral("163 ms behind\n15:12:12.795 other · 15:12:12.958 this"));
+}
+
+//================================================================================
+// Another shot of the same screen. The other screen is 15:44:27.586 and this
+// clock is 15:44:27.750, so 164 ms behind. The tablet said 1696 ms behind.
+// The frame is about two degrees off square, and glare dims one side of the
+// 2 and the 7.
+TEST(TimingBlock, ReadsThePaintedTimeOnAThirdGlarePhoto) {
+    const QImage photo(QString(NTPCLOCK_FIXTURE_DIR) + QStringLiteral("/glare-154427586.png"));
+    ASSERT_FALSE(photo.isNull());
+    const QDateTime clock(QDate(2026, 11, 20), QTime(15, 44, 27, 750), QTimeZone::systemTimeZone());
+    const LatencyReading reading = measureLatency(photo, 3750, clock.toMSecsSinceEpoch());
+    ASSERT_TRUE(reading.ok);
+    EXPECT_EQ(reading.milliseconds, 164);
+    EXPECT_EQ(latencyLabel(reading),
+              QStringLiteral("164 ms behind\n15:44:27.586 other · 15:44:27.750 this"));
+}
+
+//================================================================================
+// A photo of 18:08:36.534 with a double exposure on the milliseconds. This
+// clock is 18:08:36.713, so 179 ms behind. The tablet said 1821 ms ahead,
+// from a 6 in the seconds read as 8.
+TEST(TimingBlock, ReadsTheSecondsWhenTheLastDigitIsASix) {
+    const QImage photo(QString(NTPCLOCK_FIXTURE_DIR) + QStringLiteral("/glare-180836534.png"));
+    ASSERT_FALSE(photo.isNull());
+    const QDateTime clock(QDate(2026, 11, 21), QTime(18, 8, 36, 713), QTimeZone::systemTimeZone());
+    const LatencyReading reading = measureLatency(photo, 713, clock.toMSecsSinceEpoch());
+    ASSERT_TRUE(reading.ok);
+    EXPECT_EQ(reading.milliseconds, 179);
+    EXPECT_EQ(latencyLabel(reading),
+              QStringLiteral("179 ms behind\n18:08:36.534 other · 18:08:36.713 this"));
 }

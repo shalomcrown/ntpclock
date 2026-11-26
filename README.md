@@ -51,6 +51,26 @@ The right-hand clock is the time at the shutter. The digits in the photograph we
 
 A block of squares sits with the milliseconds. It is a Gray code for the millisecond inside a four-second window, so a blurred photo is off by at most one millisecond. The comparison reads that block. When the painted hours, minutes, seconds, and milliseconds are clear, it reads those digits by shape as well and shows both clocks in full. If the block cannot be read, the pictures stay up and the line says so.
 
+### Headless: a video source with no screen
+
+`ntpclock --headless` draws the clock with no window and writes raw frames to standard output. It needs no display, no camera, and it never asks about the network. It syncs with NTP on its own.
+
+    ntpclock --headless | gst-launch-1.0 fdsrc fd=0 ! rawvideoparse width=1280 height=720 format=bgrx framerate=30/1 ! videoconvert ! x264enc tune=zerolatency ! ...
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--size WxH` | `1280x720` | Frame size, 160x90 up to 7680x4320 |
+| `--fps N` | `30` | Frames per second, 1 to 120 |
+| `--output PATH` | standard output | A file or FIFO instead |
+| `--wait-sync SECONDS` | `5` | Wait this long for the first NTP answer before streaming. 0 does not wait |
+| `--frames N` | `0` | Stop after N frames. 0 runs until stopped |
+
+The format is BGRx, 4 bytes a pixel, no row padding. A frame is `width * height * 4` bytes. The time is in the pixels, so it survives every stage: the digits and the block of squares are drawn on each frame. A reader that falls behind makes ntpclock drop frames, not delay them, because a late frame shows a stale time. It says so on standard error when it stops.
+
+`ntpclock --describe` prints the format as JSON (the size, the frame bytes, and the GStreamer caps and `rawvideoparse` line for the settings given), so another program can find ntpclock and build its pipeline from that. Messages go to standard error. Standard output is frames only, so the program refuses to write them to a terminal.
+
+It stops on SIGINT, SIGTERM, a closed output, or the frame count. Exit codes: 0 stopped normally, 2 bad settings, 3 no fonts, 4 the output could not be opened. The DEB depends on `fonts-dejavu-core` for the digits. Linux only.
+
 ## Build
 
 The scripts expect to be run from the repository root on Linux. CMake 4.4 or newer is required. `install-prereqs.sh` installs it when the system copy is older.

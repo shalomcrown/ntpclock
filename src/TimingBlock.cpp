@@ -3,6 +3,7 @@
 #include "DigitRead.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -58,9 +59,23 @@ struct View {
     int height = 0;
     int stride = 0;
     int threshold = 128;
+    // A filmed screen can be a couple of degrees off square. Sample as if the
+    // view were turned back by this angle around the pivot. Zero leaves every
+    // pixel where it is.
+    double radians = 0;
+    int pivotX = 0;
+    int pivotY = 0;
 
 //================================================================================
     int at(int x, int y) const {
+        if (radians != 0) {
+            const double dx = static_cast<double>(x - pivotX);
+            const double dy = static_cast<double>(y - pivotY);
+            const double cosine = std::cos(radians);
+            const double sine = std::sin(radians);
+            x = static_cast<int>(std::lround(pivotX + dx * cosine - dy * sine));
+            y = static_cast<int>(std::lround(pivotY + dx * sine + dy * cosine));
+        }
         if (x < 0 || y < 0 || x >= width || y >= height) {
             return 0;
         }
@@ -314,7 +329,49 @@ int otsu(const View& view) {
 }
 
 //================================================================================
-std::optional<Match> searchView(const View& view) {
+std::optional<Match> searchView(const View& view, bool deskew);
+
+//================================================================================
+// The axis-aligned search can miss a frame that is only a couple of degrees
+// off square: one bar sample lands in the gap. Turn a crop around that weak
+// box and keep the reading with the sharper sides. The sides of these photos
+// stay straight within a pixel or two, so this is a turn, not a barrel or
+// trapezoid warp.
+std::optional<Match> searchTurned(const View& view, const Match& weak) {
+    const int pad = std::max(8, std::min(weak.bounds.width(), weak.bounds.height()));
+    const int left = std::max(0, weak.bounds.left() - pad);
+    const int top = std::max(0, weak.bounds.top() - pad);
+    const int right = std::min(view.width, weak.bounds.left() + weak.bounds.width() + pad);
+    const int bottom = std::min(view.height, weak.bounds.top() + weak.bounds.height() + pad);
+    if (right - left < kTimingGridCols * 3 || bottom - top < kTimingGridRows * 3) {
+        return std::nullopt;
+    }
+    View crop = view;
+    crop.bits = view.bits + top * view.stride + left;
+    crop.width = right - left;
+    crop.height = bottom - top;
+    crop.pivotX = crop.width / 2;
+    crop.pivotY = crop.height / 2;
+    std::optional<Match> turned;
+    for (const int degrees : {3, -3}) {
+        crop.radians = degrees * 3.14159265358979323846 / 180.0;
+        std::optional<Match> match = searchView(crop, false);
+        if (match.has_value() == false) {
+            continue;
+        }
+        match->bounds.translate(left, top);
+        if (match->edges == 4 && match->contrast >= 140) {
+            return match;
+        }
+        if (turned.has_value() == false || match->edges > turned->edges) {
+            turned = match;
+        }
+    }
+    return turned;
+}
+
+//================================================================================
+std::optional<Match> searchView(const View& view, bool deskew) {
     if (view.threshold < 0 || view.width < kTimingGridCols * 3 || view.height < kTimingGridRows * 3) {
         return std::nullopt;
     }
@@ -363,7 +420,14 @@ std::optional<Match> searchView(const View& view) {
             return;
         }
         if (match->value != best->value && match->contrast + 15 >= best->contrast) {
-            ambiguous = true;
+            // A tilted photo reads the same frame a few pixels apart. Those
+            // boxes overlap, and throwing both away drops a block that is there.
+            // A second shape that does not overlap still cancels the reading.
+            const QRect overlap = best->bounds.intersected(match->bounds);
+            const int smaller = std::min(area, bestArea);
+            if (overlap.isEmpty() || smaller <= 0 || overlap.width() * overlap.height() * 2 < smaller) {
+                ambiguous = true;
+            }
         }
     };
     const auto foundEnough = [&]() {
@@ -593,6 +657,17 @@ std::optional<Match> searchView(const View& view) {
             }
         }
     }
+    // A close-up frame is already a large part of the picture. Turning it does
+    // not fix the small tilt this pass is for, and the crop would be the whole
+    // frame.
+    if (deskew && ambiguous == false && best.has_value() && best->edges < 4 &&
+        std::min(best->bounds.width(), best->bounds.height()) < 400) {
+        const std::optional<Match> turned = searchTurned(view, *best);
+        if (turned.has_value() && turned->edges > best->edges && turned->contrast >= 140) {
+            best = turned;
+            ambiguous = false;
+        }
+    }
     // Four sharp sides are certain. A filmed block often loses one side to the
     // edge of the picture or to glare, so two sharp sides and a bright frame
     // still count. Anything fainter is a digit or a reflection.
@@ -610,7 +685,7 @@ std::optional<Match> searchGray(const QImage& gray) {
     view.height = gray.height();
     view.stride = gray.bytesPerLine();
     view.threshold = otsu(view);
-    return searchView(view);
+    return searchView(view, true);
 }
 
 }  // namespace
@@ -803,6 +878,14 @@ LatencyReading measureLatency(const QImage& otherScreen, int clockValue, qint64 
     // time we subtract whenever it can be read. The three millisecond digits
     // replace the block's milliseconds when they are clear too.
     const PaintedClock painted = readPaintedClock(otherScreen, hit->bounds);
+    // The squares on a tilted photo land off the cells, so the block's
+    // milliseconds are the scrambled part. The three painted digits replace
+    // them even when the hour line cannot be read.
+    if (painted.millisOk && (painted.timeOk == false || clockDisplayMs < 0)) {
+        reading.otherValue = (hit->value / 1000) * 1000 + painted.millis;
+        reading.milliseconds = latencyMs(clockValue, reading.otherValue);
+        return reading;
+    }
     if (painted.timeOk == false || clockDisplayMs < 0) {
         return reading;
     }

@@ -43,6 +43,9 @@ set(NTPCLOCK_SOURCES
         src/PowerEvents.cpp
         src/ScreenAwake.cpp
         src/AppIcon.cpp
+        src/HeadlessConfig.cpp
+        src/HeadlessSource.cpp
+        src/FrameSink.cpp
 )
 
 qt_add_executable(ntpclock
@@ -139,12 +142,15 @@ if(NOT CMAKE_CROSSCOMPILING)
             tests/version_test.cpp
             tests/timing_block_test.cpp
             tests/digit_read_test.cpp
+            tests/headless_test.cpp
             ${NTPCLOCK_SOURCES}
             resources/guide.qrc
     )
     target_include_directories(ntpclock_tests PRIVATE src "${NTPCLOCK_GENERATED_DIR}")
-    target_compile_definitions(ntpclock_tests PRIVATE NTPCLOCK_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
-    add_dependencies(ntpclock_tests ntpclock_version)
+    target_compile_definitions(ntpclock_tests PRIVATE
+            NTPCLOCK_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures"
+            NTPCLOCK_BINARY="$<TARGET_FILE:ntpclock>")
+    add_dependencies(ntpclock_tests ntpclock_version ntpclock)
     set_target_properties(ntpclock_tests PROPERTIES AUTOMOC ON AUTORCC ON)
     target_link_libraries(ntpclock_tests PRIVATE
             GTest::gtest
@@ -284,6 +290,7 @@ elseif(UNIX AND NOT APPLE)
     set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
     set(CPACK_DEBIAN_PACKAGE_MAINTAINER "NTP Clock Maintainers <ntpclock@localhost>")
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+    set(CPACK_DEBIAN_PACKAGE_DEPENDS "fonts-dejavu-core")
     set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
     set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
     set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA

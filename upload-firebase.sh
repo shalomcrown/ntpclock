@@ -21,7 +21,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-APP_ID="${FIREBASE_APP_ID:-1:309763775369:android:f3ca73101d839f988c9f58}"
+APP_ID="${FIREBASE_APP_ID:-1:284872549754:android:48c160960ef2f9d80fe2c3}"
 # Not named GROUPS: bash uses that for the user's numeric group ids, so a
 # plain ./upload-firebase.sh was sending --groups 1000 and Firebase returned 404.
 GROUP_ALIASES="${FIREBASE_GROUPS:-}"

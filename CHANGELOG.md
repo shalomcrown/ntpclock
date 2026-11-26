@@ -6,6 +6,7 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Added
 
+- `ntpclock --headless` writes the clock as raw BGRx frames to standard output (or `--output`) with no window, camera, or network question, for use as a video source in a GStreamer pipeline. `--size`, `--fps`, `--frames`, and `--wait-sync` set the format, and `ntpclock --describe` prints it as JSON. The default is 1280x720 at 30 fps. Linux only.
 - Android App Bundle beside the APK. Play Console takes the bundle. A phone install over USB still uses the APK.
 - Full-screen NTP clock for measuring video latency. The time and milliseconds are drawn as large as the window allows.
 - Guide page that shows this readme, with the running version on the first line. Open it with Guide on the clock.
@@ -22,6 +23,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ### Fixed
 
+- A grainy photo of 18:08:36.534 read the 6 of the seconds as an 8, so the compare line said 1821 ms ahead instead of 179 ms behind. On a large glyph the brightest-fifth cut sat in the middle of a flat bright stroke and closed a gap in the top. The cut now goes down to the foot of the stroke when the brightness counts fall away in one smooth hump.
+- A lamp-glared photo of 15:44:27.586 was read as 1696 ms behind. The frame is a few degrees off square, so one bar sample missed, and the brightest slice of a dimmed digit cut the stroke in half. The block is turned by a few degrees and searched again, and each digit's own brightness graph sets the black-and-white cut. The gap is 164 ms behind.
+- A lamp on the glass joined two digits, and a tilted frame was read a few pixels apart as two codes, so the compare line either gave up or kept the wrong milliseconds (250 instead of 795, reported as 708 ms behind). The same frame is kept, a wide glare-joined mark is split, and the painted digits are what the gap uses.
 - A tiny bright patch could be taken as the timing block, and the compare line showed only the milliseconds, so a 163 ms gap was reported as 1219 ms ahead. Patches that are small beside the picture are ignored. When the other screen's HH:mm:ss is clear it is read by shape and used for the gap, even when the milliseconds still come from the timing block, so a rollover past the four-second code can be seen and checked. The three millisecond digits are used as well when they are clear. The two devices are not assumed to share a font.
 - Dragging a finger on the guide was selecting the text. The drag now scrolls the page, and links still open.
 - Android: the bottom (portrait) or right side (landscape) no longer runs off the screen below the camera cutout.
