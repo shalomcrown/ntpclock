@@ -26,7 +26,13 @@ public:
 //================================================================================
     static qint64 systemNowUs();
 //================================================================================
+    // The servers to ask. NTPCLOCK_SERVERS, when set to a list of host names or addresses,
+    // replaces the public servers. That is for a machine that cannot reach them, such as a
+    // container whose default route has no internet, which asks its host instead.
     static QStringList defaultServers();
+//================================================================================
+    // Splits a list separated by commas, semicolons, or spaces. Empty items are dropped.
+    static QStringList serversFromText(const QString& text);
 //================================================================================
     static QByteArray requestPacket(qint64 t1Us);
 //================================================================================

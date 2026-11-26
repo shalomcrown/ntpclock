@@ -1,5 +1,7 @@
 #include "NtpTime.h"
 
+#include <QRegularExpression>
+
 #include <chrono>
 
 namespace {
@@ -59,7 +61,16 @@ qint64 NtpTime::systemNowUs() {
 }
 
 //================================================================================
+QStringList NtpTime::serversFromText(const QString& text) {
+    return text.split(QRegularExpression(QStringLiteral("[,;\\s]+")), Qt::SkipEmptyParts);
+}
+
+//================================================================================
 QStringList NtpTime::defaultServers() {
+    const QStringList configured = serversFromText(qEnvironmentVariable("NTPCLOCK_SERVERS"));
+    if (configured.isEmpty() == false) {
+        return configured;
+    }
     // Vendor servers first. pool.ntp.org is the public aggregate, queried with them.
     return {
             QStringLiteral("time.cloudflare.com"),

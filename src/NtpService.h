@@ -41,6 +41,9 @@ private:
     NtpWorker* m_worker = nullptr;
     PowerEvents* m_power = nullptr;
     QTimer m_periodic;
+    // Asks again soon while no sync has ever worked, so one lost packet at start does not
+    // leave the clock unsynced for a whole periodic interval.
+    QTimer m_retry;
     mutable QMutex m_mutex;
     ClockSnapshot m_snapshot;
     bool m_started = false;

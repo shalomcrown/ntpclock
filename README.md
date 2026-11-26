@@ -67,6 +67,8 @@ A block of squares sits with the milliseconds. It is a Gray code for the millise
 
 The format is BGRx, 4 bytes a pixel, no row padding. A frame is `width * height * 4` bytes. The time is in the pixels, so it survives every stage: the digits and the block of squares are drawn on each frame. A reader that falls behind makes ntpclock drop frames, not delay them, because a late frame shows a stale time. It says so on standard error when it stops.
 
+Set `NTPCLOCK_SERVERS` to a list of host names or addresses (separated by commas, semicolons, or spaces) to ask those servers instead of the public ones. Use it where the public servers cannot be reached, for example a container that asks its host: `NTPCLOCK_SERVERS=172.30.20.111 ntpclock --headless`. It applies to the graphical app as well.
+
 `ntpclock --describe` prints the format as JSON (the size, the frame bytes, and the GStreamer caps and `rawvideoparse` line for the settings given), so another program can find ntpclock and build its pipeline from that. Messages go to standard error. Standard output is frames only, so the program refuses to write them to a terminal.
 
 It stops on SIGINT, SIGTERM, a closed output, or the frame count. Exit codes: 0 stopped normally, 2 bad settings, 3 no fonts, 4 the output could not be opened. The DEB depends on `fonts-dejavu-core` for the digits. Linux only.

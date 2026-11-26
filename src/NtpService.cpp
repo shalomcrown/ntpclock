@@ -13,6 +13,9 @@ NtpService::NtpService(QObject* parent) : QObject(parent) {
     connect(m_worker, &NtpWorker::syncFinished, this, &NtpService::onSyncFinished);
     connect(&m_periodic, &QTimer::timeout, this, &NtpService::requestSync);
     m_periodic.setInterval(5 * 60 * 1000);
+    m_retry.setSingleShot(true);
+    m_retry.setInterval(3000);
+    connect(&m_retry, &QTimer::timeout, this, &NtpService::requestSync);
     m_power = new PowerEvents(this);
     connect(m_power, &PowerEvents::resumed, this, &NtpService::onResume);
 }
@@ -20,6 +23,7 @@ NtpService::NtpService(QObject* parent) : QObject(parent) {
 //================================================================================
 NtpService::~NtpService() {
     m_periodic.stop();
+    m_retry.stop();
     disconnect(m_worker, nullptr, this, nullptr);
     if (m_thread.isRunning()) {
         m_thread.quit();
@@ -73,6 +77,7 @@ void NtpService::onResume() {
 
 //================================================================================
 void NtpService::onSyncFinished(bool ok, qint64 offsetUs, qint64 ntpUs, const QString& server, const QString& error) {
+    bool synced = false;
     {
         QMutexLocker lock(&m_mutex);
         if (ok) {
@@ -84,8 +89,12 @@ void NtpService::onSyncFinished(bool ok, qint64 offsetUs, qint64 ntpUs, const QS
         } else {
             m_snapshot.error = error;
         }
+        synced = m_snapshot.synced;
     }
     m_busy = false;
+    if (synced == false) {
+        m_retry.start();
+    }
     if (m_again) {
         m_again = false;
         requestSync();

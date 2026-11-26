@@ -89,3 +89,20 @@ TEST(NtpTime, DefaultServersIncludeThePoolAndAVendor) {
     EXPECT_TRUE(servers.contains(QStringLiteral("pool.ntp.org")));
     EXPECT_TRUE(servers.contains(QStringLiteral("time.cloudflare.com")));
 }
+
+//================================================================================
+TEST(NtpTime, ServersFromTextAcceptsCommasSemicolonsAndSpaces) {
+    EXPECT_EQ(NtpTime::serversFromText(QStringLiteral("172.30.20.111, hq.local;pool.ntp.org  x")),
+              (QStringList{QStringLiteral("172.30.20.111"), QStringLiteral("hq.local"),
+                           QStringLiteral("pool.ntp.org"), QStringLiteral("x")}));
+    EXPECT_TRUE(NtpTime::serversFromText(QString()).isEmpty());
+    EXPECT_TRUE(NtpTime::serversFromText(QStringLiteral(" , ; ")).isEmpty());
+}
+
+//================================================================================
+TEST(NtpTime, EnvironmentReplacesTheDefaultServers) {
+    qputenv("NTPCLOCK_SERVERS", "172.30.20.111");
+    EXPECT_EQ(NtpTime::defaultServers(), QStringList{QStringLiteral("172.30.20.111")});
+    qunsetenv("NTPCLOCK_SERVERS");
+    EXPECT_TRUE(NtpTime::defaultServers().contains(QStringLiteral("pool.ntp.org")));
+}
