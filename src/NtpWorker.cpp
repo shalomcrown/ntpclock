@@ -32,7 +32,11 @@ QList<QHostAddress> lookup(const QString& host, QString& error) {
     const QByteArray name = host.toUtf8();
     const int code = getaddrinfo(name.constData(), "123", &hints, &resolved);
     if (code != 0) {
+#if defined(Q_OS_WIN)
+        error = QString::fromWCharArray(gai_strerrorW(code));
+#else
         error = QString::fromLocal8Bit(gai_strerror(code));
+#endif
         return addresses;
     }
     for (addrinfo* entry = resolved; entry != nullptr; entry = entry->ai_next) {

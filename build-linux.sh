@@ -8,17 +8,22 @@ source "$ROOT/scripts/prereqs.env"
 # shellcheck source=scripts/find-cmake.sh
 source "$ROOT/scripts/find-cmake.sh"
 
-"$CMAKE" --preset linux-release
+BASE_VERSION="$(sed -n 's/^project(ntpclock VERSION \([0-9][0-9.]*\).*/\1/p' "$ROOT/CMakeLists.txt")"
+VERSION="${RELEASE_VERSION:-${BASE_VERSION}-$(date -u +%Y.%m%d.%H%M)}"
+
+rm -f "$ROOT/build/linux-release"/*.deb
+"$CMAKE" --preset linux-release "-DNTPCLOCK_RELEASE_VERSION=${VERSION}"
 "$CMAKE" --build --preset linux-release
 "$CTEST" --test-dir "$ROOT/build/linux-release" --output-on-failure
 "$CMAKE" --build --preset linux-release --target package
 
 mkdir -p "$ROOT/dist"
-mapfile -t packages < <(find "$ROOT/build/linux-release" -maxdepth 1 -name '*.deb' -type f)
-if [ "${#packages[@]}" -eq 0 ]; then
-    echo "DEB build finished but no .deb was produced" >&2
+DEB_SRC="$ROOT/build/linux-release/ntpclock-${VERSION}-Linux.deb"
+if [ ! -f "$DEB_SRC" ]; then
+    echo "DEB build finished but ${DEB_SRC##*/} was not produced" >&2
     exit 1
 fi
-cp -f "${packages[@]}" "$ROOT/dist/"
-echo "DEB packages:"
-printf '  %s\n' "${packages[@]##*/}"
+rm -f "$ROOT/dist"/ntpclock-*-Linux.deb
+cp -f "$DEB_SRC" "$ROOT/dist/"
+echo "DEB package:"
+echo "  ${DEB_SRC##*/}"

@@ -254,6 +254,12 @@ exit 0
 endif()
 
 set(CPACK_PACKAGE_NAME "${APP_ID}")
+if(DEFINED NTPCLOCK_RELEASE_VERSION AND NOT NTPCLOCK_RELEASE_VERSION STREQUAL "")
+    set(CPACK_PACKAGE_VERSION "${NTPCLOCK_RELEASE_VERSION}")
+else()
+    string(TIMESTAMP _cpack_stamp "%Y.%m%d.%H%M" UTC)
+    set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}-${_cpack_stamp}")
+endif()
 set(CPACK_PACKAGE_VENDOR "ntpclock")
 set(CPACK_PACKAGE_CONTACT "ntpclock@localhost")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "NTP clock for measuring video latency")

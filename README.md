@@ -2,7 +2,7 @@
 
 NTP Clock is a small Qt application that shows the time in a font large enough to film. It is meant for measuring video latency: put it on a screen, photograph that screen, and read the milliseconds.
 
-Source: [github.com/shalomcrown/ntpclock](https://github.com/shalomcrown/ntpclock). License: [MIT](https://github.com/shalomcrown/ntpclock/blob/main/LICENSE).
+Source: [github.com/shalomcrown/ntpclock](https://github.com/shalomcrown/ntpclock). License: [MIT](LICENSE.md).
 
 The date is on the top line. Hours, minutes, and seconds fill the next line. Milliseconds are alone on the line under that, so those three digits can be as large as the window allows. The time of the last successful NTP sync is along the bottom, with the server that answered and how long ago it was.
 
@@ -11,6 +11,8 @@ The clock shows local time, corrected by the NTP offset. Two devices in the same
 The app can photograph the other screen and show that picture beside this clock. That comparison is how the delay is read.
 
 It builds for Linux (DEB), Windows (NSIS installer, cross-compiled from Linux), and Android (arm64 APK and App Bundle).
+
+See [INSTALL.md](INSTALL.md) for step-by-step installation instructions for each operating system.
 
 ## Using it
 
@@ -171,3 +173,7 @@ With no `--groups` or `--testers`, the build is shared with the testers already 
 ### Google Play
 
 The Android package targets Android 16 (API 36) and aligns native libraries to 16 KB pages. What Play Console still needs is in [docs/play-store.md](https://github.com/shalomcrown/ntpclock/blob/main/docs/play-store.md). A 512 pixel icon is at `docs/play-icon-512.png`.
+
+## License
+
+NTP Clock is licensed under the MIT License. See [LICENSE.md](LICENSE.md) for the full license text and third-party component licenses.
