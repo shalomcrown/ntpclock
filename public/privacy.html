@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — NTP Clock</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0d1117;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+    }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 3rem 1.5rem;
+    }
+    h1 { font-size: 2rem; margin: 0 0 1rem; }
+    h2 { font-size: 1.2rem; margin: 2rem 0 0.5rem; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .back { display: inline-block; margin-bottom: 1.5rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="back" href="/">&larr; Back to NTP Clock</a>
+    <h1>Privacy Policy — NTP Clock</h1>
+    <p>NTP Clock is a clock for measuring video latency. It does not have accounts, ads, or analytics.</p>
+
+    <h2>Camera</h2>
+    <p>The camera is used only when you tap the inset or press Space, to photograph another screen. That picture is shown beside this clock so the delay can be read. It stays in memory for that comparison. It is not saved to storage, not added to your photo library, and not sent off the device. Leaving the comparison drops it.</p>
+
+    <h2>Network</h2>
+    <p>If you allow it, the app asks public NTP servers for the time. The query is a standard time request. It does not include your name, account, location, or the photographs. If you refuse, the app shows the device clock and does not contact a time server.</p>
+    <p>The servers are <code>time.cloudflare.com</code>, <code>time.google.com</code>, <code>time.windows.com</code>, and <code>pool.ntp.org</code>.</p>
+
+    <h2>What is stored on the device</h2>
+    <p>The app remembers whether you allowed the network and the camera, and the last successful time offset, so the clock can keep running. That stays in the app's private settings.</p>
+
+    <h2>Children</h2>
+    <p>The app is a clock. It is not directed at children, and it does not knowingly collect personal information.</p>
+
+    <h2>Contact</h2>
+    <p>Questions about this policy: Shalom Crown, <a href="mailto:shalomc@airoboticsdrones.com">shalomc@airoboticsdrones.com</a>.</p>
+    <p>The source and this policy live at <a href="https://github.com/shalomcrown/ntpclock">https://github.com/shalomcrown/ntpclock</a>.</p>
+  </main>
+</body>
+</html>

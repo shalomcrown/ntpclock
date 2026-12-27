@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "284872549754",
+    "project_id": "ntpclock-4305a",
+    "storage_bucket": "ntpclock-4305a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:284872549754:android:48c160960ef2f9d80fe2c3",
+        "android_client_info": {
+          "package_name": "com.kirayim.ntpclock"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAE7-k5ghMkgNKwex3-44gutQXfb-iPYyk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

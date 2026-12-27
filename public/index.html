@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NTP Clock — Video Latency Measurement</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0d1117;
+      --card: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 3rem 1.5rem;
+    }
+    h1 {
+      font-size: 2.25rem;
+      margin: 0 0 0.5rem;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 1.1rem;
+      margin: 0 0 2rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.5rem;
+      margin-bottom: 1.25rem;
+    }
+    h2 {
+      margin: 0 0 0.75rem;
+      font-size: 1.15rem;
+    }
+    ul {
+      margin: 0;
+      padding-left: 1.25rem;
+    }
+    li + li { margin-top: 0.4rem; }
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover { text-decoration: underline; }
+    footer {
+      margin-top: 2.5rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+      display: flex;
+      gap: 1.25rem;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>NTP Clock</h1>
+    <p class="subtitle">A millisecond-accurate clock large enough to film, built for measuring video latency.</p>
+
+    <section class="card">
+      <h2>How it works</h2>
+      <ul>
+        <li>Displays NTP-synchronized time with millisecond precision in high-contrast typography.</li>
+        <li>Point a camera or tap the inset to capture another screen and read the end-to-end latency directly.</li>
+        <li>Runs on Linux, Windows, and Android (<code>com.kirayim.ntpclock</code>).</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>Privacy first</h2>
+      <p style="margin:0;">No accounts, no ads, and no analytics. Camera captures stay in memory for comparison and are never saved or uploaded.</p>
+    </section>
+
+    <footer>
+      <a href="/privacy">Privacy Policy</a>
+      <a href="https://github.com/shalomcrown/ntpclock">GitHub Repository</a>
+    </footer>
+  </main>
+</body>
+</html>
