@@ -380,3 +380,68 @@ TEST(TimingBlock, ReadsTheSecondsWhenTheLastDigitIsASix) {
     EXPECT_EQ(latencyLabel(reading),
               QStringLiteral("179 ms behind\n18:08:36.534 other · 18:08:36.713 this"));
 }
+
+//================================================================================
+// A synthetic timing block rotated and warped with perspective.
+TEST(TimingBlock, ReadsAPerspectiveTiltedBlock) {
+    const int expected = 3462;
+    const QImage block = renderTimingBlock(expected, 16);
+    QImage canvas(360, 360, QImage::Format_RGB32);
+    canvas.fill(Qt::black);
+
+    const QPolygonF src({QPointF(0, 0), QPointF(block.width(), 0),
+                         QPointF(block.width(), block.height()), QPointF(0, block.height())});
+    const QPolygonF dst({QPointF(130, 80), QPointF(240, 102),
+                         QPointF(214, 242), QPointF(96, 212)});
+    QTransform warp;
+    ASSERT_TRUE(QTransform::quadToQuad(src, dst, warp));
+
+    QPainter painter(&canvas);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    painter.setTransform(warp);
+    painter.drawImage(0, 0, block);
+    painter.end();
+
+    const std::optional<TimingHit> hit = findTimingBlock(canvas);
+    ASSERT_TRUE(hit.has_value());
+    EXPECT_EQ(hit->value, expected);
+}
+
+//================================================================================
+// A webcam photo of a hand-held tilted phone showing 11:47:27.462 while this
+// clock shows 11:47:26.916 (546 ms ahead).
+TEST(TimingBlock, ReadsAWebcamPhotoOfATiltedPhone) {
+    const QImage photo(QString(NTPCLOCK_FIXTURE_DIR) + QStringLiteral("/webcam-phone-114727462.png"));
+    ASSERT_FALSE(photo.isNull());
+    const QDateTime clock(QDate(2026, 12, 29), QTime(11, 47, 26, 916), QTimeZone::systemTimeZone());
+    const LatencyReading reading = measureLatency(photo, 2916, clock.toMSecsSinceEpoch());
+    ASSERT_TRUE(reading.ok);
+    EXPECT_EQ(reading.milliseconds, -546);
+    EXPECT_EQ(reading.otherValue, 3462);
+}
+
+//================================================================================
+// When no timing block is present, measureLatency falls back to OCR of the
+// painted HH:mm:ss and millisecond digits.
+TEST(TimingBlock, FallsBackToPaintedClockWhenNoBlockIsPresent) {
+    QImage image(800, 500, QImage::Format_RGB32);
+    image.fill(Qt::black);
+    QPainter painter(&image);
+    painter.setPen(Qt::white);
+    painter.setRenderHint(QPainter::TextAntialiasing, true);
+    QFont font(QStringLiteral("DejaVu Sans"));
+    font.setPixelSize(72);
+    painter.setFont(font);
+    painter.drawText(QRect(40, 60, 700, 120), Qt::AlignHCenter | Qt::AlignVCenter, QStringLiteral("19:46:49"));
+    font.setPixelSize(84);
+    painter.setFont(font);
+    painter.drawText(QRect(40, 210, 700, 140), Qt::AlignHCenter | Qt::AlignVCenter, QStringLiteral("487"));
+    painter.end();
+
+    const QDateTime clock(QDate(2026, 12, 29), QTime(19, 46, 49, 650), QTimeZone::systemTimeZone());
+    const LatencyReading reading = measureLatency(image, 1650, clock.toMSecsSinceEpoch());
+    ASSERT_TRUE(reading.ok);
+    EXPECT_EQ(reading.milliseconds, 163);
+    EXPECT_EQ(latencyLabel(reading),
+              QStringLiteral("163 ms behind\n19:46:49.487 other · 19:46:49.650 this"));
+}

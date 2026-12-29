@@ -25,3 +25,8 @@ int readDigit(const QImage& glyph);
 // Look above `block` for HH:mm:ss and beside it for three millisecond digits.
 // Colons are the short marks between the pairs. Other text is ignored.
 PaintedClock readPaintedClock(const QImage& image, const QRect& block);
+
+//================================================================================
+// Scan the whole image for an HH:mm:ss line and a nearby three-digit
+// millisecond line without needing a timing-block anchor.
+PaintedClock readPaintedClockAnywhere(const QImage& image);

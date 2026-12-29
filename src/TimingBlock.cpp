@@ -9,7 +9,9 @@
 
 #include <QDateTime>
 #include <QPainter>
+#include <QPolygonF>
 #include <QTimeZone>
+#include <QTransform>
 
 namespace {
 //================================================================================
@@ -678,6 +680,235 @@ std::optional<Match> searchView(const View& view, bool deskew) {
 }
 
 //================================================================================
+uint8_t sampleBilinear(const QImage& gray, double x, double y) {
+    if (x < 0.0 || y < 0.0 || x >= gray.width() - 1 || y >= gray.height() - 1) {
+        return 0;
+    }
+    const int x0 = static_cast<int>(x);
+    const int y0 = static_cast<int>(y);
+    const double fx = x - x0;
+    const double fy = y - y0;
+    const uint8_t* row0 = gray.constScanLine(y0);
+    const uint8_t* row1 = gray.constScanLine(y0 + 1);
+    const double top = row0[x0] * (1.0 - fx) + row0[x0 + 1] * fx;
+    const double bot = row1[x0] * (1.0 - fx) + row1[x0 + 1] * fx;
+    return static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(top * (1.0 - fy) + bot * fy)), 0, 255));
+}
+
+//================================================================================
+std::optional<Match> decodeQuad(const QImage& gray, const QPolygonF& quad, const QRect& bounds) {
+    constexpr int kCell = 12;
+    constexpr int kMargin = kCell;
+    GridMap maps[8];
+    int mapIndex = 0;
+    for (int rotation = 0; rotation < 4; ++rotation) {
+        maps[mapIndex++] = makeMap(rotation, false);
+        maps[mapIndex++] = makeMap(rotation, true);
+    }
+
+    const int dims[2][2] = {
+            {kTimingGridCols, kTimingGridRows},
+            {kTimingGridRows, kTimingGridCols},
+    };
+    std::optional<Match> best;
+    for (int d = 0; d < 2; ++d) {
+        const int cols = dims[d][0];
+        const int rows = dims[d][1];
+        const int innerW = cols * kCell;
+        const int innerH = rows * kCell;
+        const QPolygonF src({
+                QPointF(kMargin, kMargin),
+                QPointF(kMargin + innerW, kMargin),
+                QPointF(kMargin + innerW, kMargin + innerH),
+                QPointF(kMargin, kMargin + innerH),
+        });
+        QTransform homography;
+        if (QTransform::quadToQuad(src, quad, homography) == false) {
+            continue;
+        }
+        const int patchW = innerW + 2 * kMargin;
+        const int patchH = innerH + 2 * kMargin;
+        QImage patch(patchW, patchH, QImage::Format_Grayscale8);
+        for (int py = 0; py < patchH; ++py) {
+            uint8_t* dst = patch.scanLine(py);
+            for (int px = 0; px < patchW; ++px) {
+                const QPointF mapped = homography.map(QPointF(px + 0.5, py + 0.5));
+                dst[px] = sampleBilinear(gray, mapped.x(), mapped.y());
+            }
+        }
+        View view;
+        view.bits = patch.constBits();
+        view.width = patch.width();
+        view.height = patch.height();
+        view.stride = patch.bytesPerLine();
+        view.threshold = otsu(view);
+        for (const GridMap& map : maps) {
+            if (map.boxCols != cols || map.boxRows != rows) {
+                continue;
+            }
+            for (int dy = -2; dy <= 2; ++dy) {
+                for (int dx = -2; dx <= 2; ++dx) {
+                    std::optional<Match> hit = tryMatch(view, map, kMargin + dx, kMargin + dy, kCell);
+                    if (hit.has_value() == false || hit->value == 2730 || hit->edges < 3) {
+                        continue;
+                    }
+                    hit->bounds = bounds;
+                    if (best.has_value() == false
+                        || hit->edges > best->edges
+                        || (hit->edges == best->edges && hit->contrast > best->contrast)) {
+                        best = hit;
+                    }
+                }
+            }
+        }
+    }
+    return best;
+}
+
+//================================================================================
+std::optional<Match> searchQuads(const QImage& gray, int baseThreshold) {
+    const int width = gray.width();
+    const int height = gray.height();
+    const int totalArea = width * height;
+    const int thresholds[3] = {
+            baseThreshold,
+            std::min(220, baseThreshold + 35),
+            std::max(60, baseThreshold - 35),
+    };
+
+    std::vector<uint8_t> visited(static_cast<size_t>(width) * height, 0);
+    std::vector<int> stack;
+    std::optional<Match> best;
+
+    for (int tIndex = 0; tIndex < 3; ++tIndex) {
+        const int threshold = thresholds[tIndex];
+        std::fill(visited.begin(), visited.end(), 0);
+        for (int y = 0; y < height; ++y) {
+            const uint8_t* row = gray.constScanLine(y);
+            for (int x = 0; x < width; ++x) {
+                const int idx = y * width + x;
+                if (visited[idx] != 0 || row[x] < threshold) {
+                    continue;
+                }
+                visited[idx] = 1;
+                stack.clear();
+                stack.push_back(idx);
+
+                int minX = x;
+                int maxX = x;
+                int minY = y;
+                int maxY = y;
+                int pixelCount = 0;
+                QPointF tl(x, y);
+                QPointF tr(x, y);
+                QPointF br(x, y);
+                QPointF bl(x, y);
+                int minSum = x + y;
+                int maxSum = x + y;
+                int maxDiff = x - y;
+                int minDiff = x - y;
+
+                while (stack.empty() == false) {
+                    const int cur = stack.back();
+                    stack.pop_back();
+                    ++pixelCount;
+                    const int cx = cur % width;
+                    const int cy = cur / width;
+                    if (cx < minX) {
+                        minX = cx;
+                    }
+                    if (cx > maxX) {
+                        maxX = cx;
+                    }
+                    if (cy < minY) {
+                        minY = cy;
+                    }
+                    if (cy > maxY) {
+                        maxY = cy;
+                    }
+                    const int sum = cx + cy;
+                    const int diff = cx - cy;
+                    if (sum < minSum) {
+                        minSum = sum;
+                        tl = QPointF(cx, cy);
+                    }
+                    if (sum > maxSum) {
+                        maxSum = sum;
+                        br = QPointF(cx, cy);
+                    }
+                    if (diff > maxDiff) {
+                        maxDiff = diff;
+                        tr = QPointF(cx, cy);
+                    }
+                    if (diff < minDiff) {
+                        minDiff = diff;
+                        bl = QPointF(cx, cy);
+                    }
+
+                    const int nx[4] = {cx - 1, cx + 1, cx, cx};
+                    const int ny[4] = {cy, cy, cy - 1, cy + 1};
+                    for (int k = 0; k < 4; ++k) {
+                        if (nx[k] < 0 || nx[k] >= width || ny[k] < 0 || ny[k] >= height) {
+                            continue;
+                        }
+                        const int nIdx = ny[k] * width + nx[k];
+                        if (visited[nIdx] != 0) {
+                            continue;
+                        }
+                        if (gray.constScanLine(ny[k])[nx[k]] >= threshold) {
+                            visited[nIdx] = 1;
+                            stack.push_back(nIdx);
+                        }
+                    }
+                }
+
+                const int bw = maxX - minX + 1;
+                const int bh = maxY - minY + 1;
+                if (bw < kTimingGridCols * 3 || bh < kTimingGridRows * 3) {
+                    continue;
+                }
+                if (bw * bh > totalArea * 9 / 10) {
+                    continue;
+                }
+                if (pixelCount * 100 > bw * bh * 75) {
+                    continue;
+                }
+                const double aspect = static_cast<double>(bw) / bh;
+                if (aspect < 0.35 || aspect > 2.8) {
+                    continue;
+                }
+
+                const QRect bounds(minX, minY, bw, bh);
+                const QPolygonF candidates[5] = {
+                        QPolygonF({tl, tr, br, bl}),
+                        QPolygonF({tr + bl - br, tr, br, bl}),
+                        QPolygonF({tl, tl + br - bl, br, bl}),
+                        QPolygonF({tl, tr, tr + bl - tl, bl}),
+                        QPolygonF({tl, tr, br, tl + br - tr}),
+                };
+                for (int c = 0; c < 5; ++c) {
+                    const std::optional<Match> hit = decodeQuad(gray, candidates[c], bounds);
+                    if (hit.has_value() == false) {
+                        continue;
+                    }
+                    if (best.has_value() == false
+                        || hit->edges > best->edges
+                        || (hit->edges == best->edges
+                            && hit->bounds.width() * hit->bounds.height()
+                                       > best->bounds.width() * best->bounds.height())) {
+                        best = hit;
+                    }
+                }
+            }
+        }
+        if (best.has_value() && best->edges >= 4) {
+            break;
+        }
+    }
+    return best;
+}
+
+//================================================================================
 std::optional<Match> searchGray(const QImage& gray) {
     View view;
     view.bits = gray.constBits();
@@ -685,7 +916,11 @@ std::optional<Match> searchGray(const QImage& gray) {
     view.height = gray.height();
     view.stride = gray.bytesPerLine();
     view.threshold = otsu(view);
-    return searchView(view, true);
+    const std::optional<Match> axisHit = searchView(view, true);
+    if (axisHit.has_value()) {
+        return axisHit;
+    }
+    return searchQuads(gray, view.threshold);
 }
 
 }  // namespace
@@ -868,6 +1103,39 @@ LatencyReading measureLatency(const QImage& otherScreen, int clockValue, qint64 
     }
     const std::optional<TimingHit> hit = findTimingBlock(otherScreen);
     if (hit.has_value() == false) {
+        if (clockDisplayMs < 0) {
+            return reading;
+        }
+        const PaintedClock painted = readPaintedClockAnywhere(otherScreen);
+        if (painted.timeOk == false || painted.millisOk == false) {
+            return reading;
+        }
+        const QTimeZone zone = QTimeZone::systemTimeZone();
+        const QDateTime clock = QDateTime::fromMSecsSinceEpoch(clockDisplayMs, zone);
+        const QTime otherTime(painted.hour, painted.minute, painted.second, painted.millis);
+        if (clock.isValid() == false || otherTime.isValid() == false) {
+            return reading;
+        }
+        const QDateTime other(clock.date(), otherTime, zone);
+        if (other.isValid() == false) {
+            return reading;
+        }
+        qint64 delta = clock.toMSecsSinceEpoch() - other.toMSecsSinceEpoch();
+        constexpr qint64 kDayMs = 24LL * 60 * 60 * 1000;
+        if (delta > kDayMs / 2) {
+            delta -= kDayMs;
+        } else if (delta < -kDayMs / 2) {
+            delta += kDayMs;
+        }
+        if (delta < -120000 || delta > 120000) {
+            return reading;
+        }
+        reading.ok = true;
+        reading.milliseconds = static_cast<int>(delta);
+        reading.otherValue = (painted.second % 4) * 1000 + painted.millis;
+        reading.otherClock = clockText(painted.hour, painted.minute, painted.second, painted.millis);
+        const QTime shown = clock.time();
+        reading.thisClock = clockText(shown.hour(), shown.minute(), shown.second(), shown.msec());
         return reading;
     }
     reading.ok = true;

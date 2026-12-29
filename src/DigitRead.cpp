@@ -755,6 +755,94 @@ bool readMillis(const QImage& gray, const QRect& block, PaintedClock* clock) {
     return false;
 }
 
+//================================================================================
+bool readMillisFromBand(const QImage& gray, const QRect& band, PaintedClock* clock) {
+    if (band.width() < 6 || band.height() < 4) {
+        return false;
+    }
+    std::vector<Blob> blobs = blobsIn(gray, band, kInk);
+    splitGlareJoined(gray, &blobs);
+    dropSparse(&blobs);
+    if (blobs.size() < 3) {
+        return false;
+    }
+    std::sort(blobs.begin(), blobs.end(), [](const Blob& left, const Blob& right) {
+        return left.rect.top() < right.rect.top();
+    });
+    std::vector<std::vector<Blob>> lines;
+    for (const Blob& mark : blobs) {
+        bool placed = false;
+        for (std::vector<Blob>& line : lines) {
+            QRect span = line[0].rect;
+            for (const Blob& other : line) {
+                span = span.united(other.rect);
+            }
+            if (sameLine(span, mark.rect)) {
+                line.push_back(mark);
+                placed = true;
+                break;
+            }
+        }
+        if (placed == false) {
+            lines.push_back({mark});
+        }
+    }
+    for (std::vector<Blob>& line : lines) {
+        std::sort(line.begin(), line.end(), [](const Blob& left, const Blob& right) {
+            return left.rect.left() < right.rect.left();
+        });
+        std::vector<std::vector<Blob>> segments;
+        for (const Blob& mark : line) {
+            if (segments.empty()) {
+                segments.push_back({mark});
+                continue;
+            }
+            const QRect& prev = segments.back().back().rect;
+            const int refHeight = std::max(prev.height(), mark.rect.height());
+            if (mark.rect.left() - prev.right() <= refHeight * 2) {
+                segments.back().push_back(mark);
+            } else {
+                segments.push_back({mark});
+            }
+        }
+        for (std::vector<Blob>& segment : segments) {
+            int maxHeight = 0;
+            for (const Blob& mark : segment) {
+                maxHeight = std::max(maxHeight, mark.rect.height());
+            }
+            if (maxHeight < 4) {
+                continue;
+            }
+            std::vector<Blob> digits;
+            for (const Blob& mark : segment) {
+                const double aspect = static_cast<double>(mark.rect.width()) / std::max(1, mark.rect.height());
+                if (mark.rect.height() * 10 < maxHeight * 7 || aspect < 0.18 || aspect > 1.05) {
+                    continue;
+                }
+                digits.push_back(mark);
+            }
+            if (digits.size() != 3) {
+                continue;
+            }
+            int values[3];
+            bool ok = true;
+            for (int index = 0; index < 3; ++index) {
+                values[index] = readDigit(gray.copy(digits[index].rect));
+                if (values[index] < 0) {
+                    ok = false;
+                }
+            }
+            if (ok == false) {
+                continue;
+            }
+            clock->millisOk = true;
+            clock->millis = values[0] * 100 + values[1] * 10 + values[2];
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 //================================================================================
@@ -775,6 +863,99 @@ PaintedClock readPaintedClock(const QImage& image, const QRect& block) {
     }
     const QImage gray = image.format() == QImage::Format_Grayscale8 ? image : image.convertToFormat(QImage::Format_Grayscale8);
     readTime(gray, block, &clock);
-    readMillis(gray, block, &clock);
+    if (readMillis(gray, block, &clock) == false) {
+        const QRect aboveBlock = clip(gray, QRect(block.left() - block.width(),
+                                                  block.top() - block.height() * 2,
+                                                  block.width() * 3,
+                                                  block.height() * 2));
+        readMillisFromBand(gray, aboveBlock, &clock);
+    }
+    return clock;
+}
+
+//================================================================================
+PaintedClock readPaintedClockAnywhere(const QImage& image) {
+    PaintedClock clock;
+    if (image.isNull() || image.width() < 20 || image.height() < 20) {
+        return clock;
+    }
+    const QImage gray = image.format() == QImage::Format_Grayscale8 ? image : image.convertToFormat(QImage::Format_Grayscale8);
+    std::vector<Blob> blobs = blobsIn(gray, gray.rect(), kInk);
+    splitGlareJoined(gray, &blobs);
+    dropSparse(&blobs);
+    std::sort(blobs.begin(), blobs.end(), [](const Blob& left, const Blob& right) {
+        return left.rect.top() < right.rect.top();
+    });
+    std::vector<std::vector<Blob>> lines;
+    for (const Blob& mark : blobs) {
+        bool placed = false;
+        for (std::vector<Blob>& line : lines) {
+            QRect span = line[0].rect;
+            for (const Blob& other : line) {
+                span = span.united(other.rect);
+            }
+            if (sameLine(span, mark.rect)) {
+                line.push_back(mark);
+                placed = true;
+                break;
+            }
+        }
+        if (placed == false) {
+            lines.push_back({mark});
+        }
+    }
+    int bestHeight = 0;
+    QRect bestSpan;
+    PaintedClock best;
+    for (std::vector<Blob>& line : lines) {
+        std::sort(line.begin(), line.end(), [](const Blob& left, const Blob& right) {
+            return left.rect.left() < right.rect.left();
+        });
+        int lineMaxHeight = 0;
+        for (const Blob& mark : line) {
+            lineMaxHeight = std::max(lineMaxHeight, mark.rect.height());
+        }
+        std::vector<std::vector<Blob>> segments;
+        for (const Blob& mark : line) {
+            if (segments.empty()) {
+                segments.push_back({mark});
+                continue;
+            }
+            const QRect& prev = segments.back().back().rect;
+            if (mark.rect.left() - prev.right() <= lineMaxHeight * 3) {
+                segments.back().push_back(mark);
+            } else {
+                segments.push_back({mark});
+            }
+        }
+        for (const std::vector<Blob>& segment : segments) {
+            PaintedClock parsed;
+            if (parseTimeLine(gray, segment, &parsed) == false) {
+                continue;
+            }
+            QRect span = segment[0].rect;
+            for (const Blob& other : segment) {
+                span = span.united(other.rect);
+            }
+            if (span.height() > bestHeight) {
+                bestHeight = span.height();
+                bestSpan = span;
+                best = parsed;
+            }
+        }
+    }
+    if (best.timeOk == false) {
+        return clock;
+    }
+    clock.timeOk = true;
+    clock.hour = best.hour;
+    clock.minute = best.minute;
+    clock.second = best.second;
+
+    const QRect below = clip(gray, QRect(bestSpan.left() - bestSpan.width() / 2,
+                                         bestSpan.bottom() + 1,
+                                         bestSpan.width() * 2,
+                                         bestSpan.height() * 4));
+    readMillisFromBand(gray, below, &clock);
     return clock;
 }

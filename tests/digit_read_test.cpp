@@ -118,3 +118,45 @@ TEST(DigitRead, LeavesABareTimingBlockUnread) {
     EXPECT_FALSE(painted.timeOk);
     EXPECT_FALSE(painted.millisOk);
 }
+
+//================================================================================
+TEST(DigitRead, ReadsPaintedClockWithoutABlockAnchor) {
+    if (hasFamily(QStringLiteral("DejaVu Sans")) == false) {
+        GTEST_SKIP() << "DejaVu Sans is not installed";
+    }
+    QImage image(800, 500, QImage::Format_RGB32);
+    image.fill(Qt::black);
+    QPainter painter(&image);
+    painter.setPen(Qt::white);
+    painter.setRenderHint(QPainter::TextAntialiasing, true);
+    QFont font(QStringLiteral("DejaVu Sans"));
+    font.setPixelSize(64);
+    painter.setFont(font);
+    painter.drawText(QRect(40, 60, 700, 120), Qt::AlignHCenter | Qt::AlignVCenter, QStringLiteral("11:47:27"));
+    font.setPixelSize(76);
+    painter.setFont(font);
+    painter.drawText(QRect(40, 200, 700, 140), Qt::AlignHCenter | Qt::AlignVCenter, QStringLiteral("462"));
+    painter.end();
+
+    const PaintedClock painted = readPaintedClockAnywhere(image);
+    EXPECT_TRUE(painted.timeOk);
+    EXPECT_EQ(painted.hour, 11);
+    EXPECT_EQ(painted.minute, 47);
+    EXPECT_EQ(painted.second, 27);
+    EXPECT_TRUE(painted.millisOk);
+    EXPECT_EQ(painted.millis, 462);
+}
+
+//================================================================================
+TEST(DigitRead, ReturnsUnreadForNonClockImage) {
+    QImage image(400, 300, QImage::Format_RGB32);
+    image.fill(Qt::black);
+    QPainter painter(&image);
+    painter.fillRect(QRect(20, 20, 120, 80), Qt::white);
+    painter.fillRect(QRect(200, 150, 90, 90), Qt::gray);
+    painter.end();
+
+    const PaintedClock painted = readPaintedClockAnywhere(image);
+    EXPECT_FALSE(painted.timeOk);
+    EXPECT_FALSE(painted.millisOk);
+}
